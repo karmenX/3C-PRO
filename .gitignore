@@ -1,0 +1,54 @@
+
+# ==========================================
+# 3C-PRO - Global Git Ignore Configuration
+# ==========================================
+
+# Operating Systems
+.DS_Store
+Thumbs.db
+Desktop.ini
+
+# Frontend - Node.js / TypeScript
+node_modules/
+dist/
+out/
+*.tsbuildinfo
+*.vsix
+.vscode-test/
+.vscode-test-web/
+
+# Backend - Java / Spring Boot / Maven
+target/
+*.class
+.idea/
+*.iml
+
+# Python - ML / LLM Services
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.ipynb_checkpoints/
+
+# Testing & Coverage
+coverage/
+.coverage
+htmlcov/
+.nyc_output/
+
+# Environment Variables & Secrets
+.env
+.env.*
+!.env.example
+
+# Logs
+*.log
+logs/
+
+# Temporary Files
+*.tmp
+*.swp
+*.swo

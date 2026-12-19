@@ -155,13 +155,13 @@ BEGIN
         prediction_id    INT           IDENTITY(1,1) NOT NULL,
         sample_id        INT           NOT NULL,
         version_id       INT           NOT NULL,
-        predicted_score  DECIMAL(4,2)  NOT NULL,
+        predicted_score  INT           NOT NULL,
         created_at       DATETIME2     NOT NULL CONSTRAINT DF_PREDICTION_created_at DEFAULT SYSUTCDATETIME(),
 
         CONSTRAINT PK_PREDICTION                  PRIMARY KEY (prediction_id),
         CONSTRAINT FK_PREDICTION_SUBMITTED_SAMPLE FOREIGN KEY (sample_id) REFERENCES dbo.SUBMITTED_SAMPLE (sample_id),
         CONSTRAINT FK_PREDICTION_MODEL            FOREIGN KEY (version_id) REFERENCES dbo.MODEL (version_id),
-        CONSTRAINT CK_PREDICTION_predicted_score  CHECK (predicted_score >= 1.00 AND predicted_score <= 10.00)
+        CONSTRAINT CK_PREDICTION_predicted_score  CHECK (predicted_score >= 1 AND predicted_score <= 10)
     );
 END;
 

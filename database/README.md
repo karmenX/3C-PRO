@@ -5,7 +5,7 @@ This folder contains the Azure SQL (T-SQL) schema, initial 3C+ dataset, and seed
 ## Files
 
 - `01_schema.sql` — Idempotent T-SQL script creating all tables, constraints, and filtered unique indexes (`SAMPLE`, `SURVEY_SAMPLE`, `DEVELOPER`, `SUBMITTED_SAMPLE`, `MODEL`, `TRAINED_ON`, `PREDICTION`, `FEEDBACK`).
-- `02_seed_initial_data.sql` — Idempotent, transactional seed script loading all 60 rows from `data/initial_survey_dataset.csv` (including `mystery`, with comma decimals converted to dot decimals), an initial active mock `MODEL` (`MockLinearRegression`), and `TRAINED_ON` mappings.
+- `02_seed_initial_data.sql` — Idempotent, transactional seed script loading all 60 rows from `data/initial_survey_dataset.csv` (including `mystery`, with comma decimals converted to dot decimals), an initial active mock `MODEL` (`mockmlmodel`), and `TRAINED_ON` mappings.
 - `data/initial_survey_dataset.csv` — Original 3C+ survey dataset (60 rows, semicolon-separated).
 
 ## Schema Extensions

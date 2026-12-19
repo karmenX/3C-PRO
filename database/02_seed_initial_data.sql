@@ -144,7 +144,7 @@ BEGIN
         algorithm, n_samples, model_path, snapshot_path, metadata_path, is_active, previous_version_id
     )
     VALUES (
-        'MockLinearRegression',
+        'mockmlmodel',
         @SurveyCount,
         'models/mock_v1.pkl',
         'snapshots/survey_v1.csv',

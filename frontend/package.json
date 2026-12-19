@@ -23,7 +23,59 @@
             "title": "Parse Current C File",
             "category": "3C-PRO"
         }
-    ]
+    ],
+
+    "configuration": {
+      "title": "3C-PRO",
+        "properties": {
+        "3c-pro.backendUrl": {
+            "type": "string",
+            "default": "http://localhost:8080",
+            "description": "Base URL of the 3C-PRO backend.",
+            "scope": "application"
+        },
+        "3c-pro.requestTimeout": {
+            "type": "integer",
+            "default": 5000,
+            "minimum": 1000,
+            "maximum": 120000,
+            "description": "Backend request timeout in milliseconds."
+        },
+        "3c-pro.enabled": {
+            "type": "boolean",
+            "default": true,
+            "description": "Enable 3C-PRO analysis."
+        },
+        "3c-pro.autoAnalysis": {
+            "type": "boolean",
+            "default": true,
+            "description": "Automatically analyze C documents."
+        },
+        "3c-pro.debounceDelay": {
+            "type": "integer",
+            "default": 1000,
+            "minimum": 100,
+            "maximum": 10000,
+            "description": "Delay after editing before automatic analysis, in milliseconds."
+        },
+        "3c-pro.showCodeLens": {
+            "type": "boolean",
+            "default": true,
+            "description": "Show complexity information above C functions."
+        },
+        "3c-pro.showDecorations": {
+            "type": "boolean",
+            "default": true,
+            "description": "Show complexity-related editor decorations."
+        },
+        "3c-pro.showStatusBar": {
+            "type": "boolean",
+            "default": true,
+            "description": "Show the 3C-PRO status bar item."
+        }
+    }
+}
+
 },
   "scripts": {
     "vscode:prepublish": "npm run package",

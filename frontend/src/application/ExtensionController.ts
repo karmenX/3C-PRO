@@ -6,6 +6,7 @@ import { ApiClient } from '../infrastructure/ApiClient';
 import { NotificationManager } from '../presentation/NotificationManager';
 import { ExtensionLogger } from '../infrastructure/ExtensionLogger';
 import { CParser } from '../analysis/CParser';
+import { EditorAdapter } from '../infrastructure/EditorAdapter';
 
 export class ExtensionController {
 
@@ -13,7 +14,8 @@ export class ExtensionController {
         private readonly apiClient: ApiClient,
         private readonly notificationManager: NotificationManager,
         private readonly cParser: CParser,
-        private readonly logger: ExtensionLogger
+        private readonly logger: ExtensionLogger,
+        private readonly editorAdapter: EditorAdapter
     ) {}
 
     public registerCommands(
@@ -64,7 +66,8 @@ export class ExtensionController {
 
     private async parseCurrentCFile(): Promise<void> {
 
-        const editor = vscode.window.activeTextEditor;
+        const editor =
+            this.editorAdapter.getActiveEditor();
 
         if (!editor) {
             this.notificationManager.showWarning(
@@ -75,7 +78,7 @@ export class ExtensionController {
 
         const document = editor.document;
 
-        if (document.languageId !== 'c') {
+        if (!this.editorAdapter.isCDocument(document)) {
             this.notificationManager.showWarning(
                 'The active document is not a C file.'
             );
@@ -87,7 +90,8 @@ export class ExtensionController {
 
             await this.cParser.initialize();
 
-            const sourceCode = document.getText();
+            const sourceCode =
+                this.editorAdapter.getSourceCode(document);
 
             this.logger.info('Parsing C document.');
 
@@ -142,10 +146,10 @@ export class ExtensionController {
                 : 'An unexpected error occurred.';
 
             this.logger.error(
-    error instanceof Error
-        ? error.stack ?? error.message
-        : String(error)
-);
+                error instanceof Error
+                    ? error.stack ?? error.message
+                    : String(error)
+            );
 
             this.notificationManager.showError(
                 `C parsing failed: ${message}`

@@ -5,8 +5,6 @@ import com.threecpro.backend.sample.CodeFeaturesDto;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotNull;
 
-import java.math.BigDecimal;
-
 public final class PredictionDtos {
 
     private PredictionDtos() {
@@ -31,7 +29,7 @@ public final class PredictionDtos {
 
     public record PredictionResponse(
             @JsonProperty("score")
-            BigDecimal score,
+            Integer score,
 
             @JsonProperty("version_id")
             Integer versionId,

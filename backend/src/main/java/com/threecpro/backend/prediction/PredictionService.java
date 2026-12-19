@@ -7,8 +7,6 @@ import com.threecpro.backend.prediction.PredictionDtos.PredictionResponse;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.math.BigDecimal;
-
 @Service
 public class PredictionService {
 
@@ -30,7 +28,7 @@ public class PredictionService {
                 ? mlModelService.findModelEntityByVersion(requestedVersionId)
                 : mlModelService.findActiveModelEntity();
 
-        BigDecimal score = complexityPredictor.predict(request.features(), model);
+        Integer score = complexityPredictor.predict(request.features(), model);
         return new PredictionResponse(score, model.getVersionId(), model.getAlgorithm());
     }
 }

@@ -14,6 +14,7 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 import static org.hamcrest.Matchers.greaterThanOrEqualTo;
+import static org.hamcrest.Matchers.isA;
 import static org.hamcrest.Matchers.lessThanOrEqualTo;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -153,7 +154,7 @@ class PrototypeApiIntegrationTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
                                 {
-                                  "algorithm": "MockLinearRegression",
+                                  "algorithm": "mockmlmodel",
                                   "n_samples": 60,
                                   "model_path": "models/mock_v1.pkl",
                                   "snapshot_path": "snapshots/survey_v1.csv",
@@ -228,8 +229,9 @@ class PrototypeApiIntegrationTest {
                                 }
                                 """))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.score").value(greaterThanOrEqualTo(1.0)))
-                .andExpect(jsonPath("$.score").value(lessThanOrEqualTo(10.0)))
+                .andExpect(jsonPath("$.score").value(isA(Integer.class)))
+                .andExpect(jsonPath("$.score").value(greaterThanOrEqualTo(1)))
+                .andExpect(jsonPath("$.score").value(lessThanOrEqualTo(10)))
                 .andExpect(jsonPath("$.version_id").value(v2Id))
                 .andExpect(jsonPath("$.active_model").value("SVR"));
 
@@ -260,7 +262,7 @@ class PrototypeApiIntegrationTest {
                                 """.formatted(v1Id)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.version_id").value(v1Id))
-                .andExpect(jsonPath("$.active_model").value("MockLinearRegression"));
+                .andExpect(jsonPath("$.active_model").value("mockmlmodel"));
 
         // Reactivate v1 and ensure v2 is deactivated
         mockMvc.perform(put("/api/models/{id}/activate", v1Id))

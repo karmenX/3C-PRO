@@ -1,0 +1,13 @@
+[Unit]
+Description=3C-PRO ML API
+After=network.target
+
+[Service]
+User=ubuntu
+WorkingDirectory=/home/ubuntu/ML-Model-Manager
+EnvironmentFile=/home/ubuntu/ML-Model-Manager/.env
+ExecStart=/home/ubuntu/ML-Model-Manager/venv/bin/uvicorn app.main:app --host 0.0.0.0 --port 8000
+Restart=always
+
+[Install]
+WantedBy=multi-user.target

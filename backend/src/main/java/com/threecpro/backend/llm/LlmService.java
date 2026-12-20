@@ -1,4 +1,4 @@
-package llm;
+package com.threecpro.backend.llm;
 
 import com.google.genai.Client;
 import com.google.genai.errors.ApiException;

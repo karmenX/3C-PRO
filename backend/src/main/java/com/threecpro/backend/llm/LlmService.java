@@ -20,10 +20,10 @@ public class LlmService {
     public static String refactor(String code) {
         String now = LocalDateTime.now().format(DateTimeFormatter.ofPattern("dd.MM.yyyy HH:mm"));
 
-        String instruction = "This is a test to check that the API works. "
-                + "Print LABADUBADABDAB, then the date and time, "
-                + "then a random quote from Mustafa Kemal Ataturk which different from last one. "
-                + "The current date and time is " + now + ".";
+        String instruction = "This is a C function that needs to be refactored. The aim of refactoring is to decrease the cognitive complexity of the code, improve its readability, and maintainability."
+                + "The code should be refactored in a way that it is easier to understand and maintain in the future. "
+                + "Do not change the functionality of the code. Furthermore, please ensure that the code is well-formatted and do not change any variable names."
+                + "Do not add any comments to the code. Do not add any additional text or explanations, Send only the refactored code. ";
 
         GenerateContentConfig config = GenerateContentConfig.builder()
                 .systemInstruction(Content.fromParts(Part.fromText(instruction)))

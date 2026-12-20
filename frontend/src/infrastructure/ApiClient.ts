@@ -1,3 +1,5 @@
+import { z } from 'zod';
+import type { CodeFeatures } from '../analysis/FeatureExtractor';
 
 import {
     HealthResponse,
@@ -5,6 +7,24 @@ import {
 } from '../contracts/HealthResponseSchema';
 
 import type { ConfigurationManager } from './ConfigurationManager';
+
+// Whitelist the numeric fields so source text never enters a prediction.
+const count = z.number().int().nonnegative();
+const featuresSchema = z.object({
+    LOC: count, nesting_level: count, if: count, else: count,
+    for: count, while: count, switch: count, and_or: count,
+    ternary: count, break: count, pointer: count,
+    recursive: z.union([z.literal(0), z.literal(1)]),
+    no_of_parameters: count
+});
+
+const predictionSchema = z.object({
+    score: z.number().int().min(1).max(10),
+    version_id: z.number().int(),
+    active_model: z.string().trim().min(1)
+});
+
+export type PredictionResponse = z.infer<typeof predictionSchema>;
 
 export class ApiClient {
 
@@ -93,5 +113,31 @@ export class ApiClient {
         const data: unknown = await response.json();
 
         return HealthResponseSchema.parse(data);
+    }
+
+    public async predictComplexity(
+        features: CodeFeatures,
+        versionId?: number
+    ): Promise<PredictionResponse> {
+        const { baseUrl, timeoutMs } = this.getRequestConfiguration();
+        const body = {
+            features: featuresSchema.parse(features),
+            ml_model: versionId === undefined
+                ? undefined
+                : { version_id: z.number().int().parse(versionId) }
+        };
+
+        const response = await fetch(`${baseUrl}/api/predictions`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
+            body: JSON.stringify(body),
+            signal: AbortSignal.timeout(timeoutMs)
+        });
+
+        if (!response.ok) {
+            throw new Error(`Prediction failed: HTTP ${response.status}`);
+        }
+
+        return predictionSchema.parse(await response.json());
     }
 }

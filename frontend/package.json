@@ -12,14 +12,76 @@
   "activationEvents": [],
   "main": "./dist/extension.js",
   "contributes": {
-    "commands": [
-      {
-        "command": "3c-pro.testBackendConnection",
-        "title": "Test Backend Connection",
-        "category": "3C-PRO"
+    "configurationDefaults": {
+      "[c]": {
+        "editor.codeLensFontSize": 16
       }
-    ]
-  },
+    },
+    "commands": [
+        {
+            "command": "3c-pro.testBackendConnection",
+            "title": "Test Backend Connection",
+            "category": "3C-PRO"
+        },
+        {
+            "command": "3c-pro.parseCurrentCFile",
+            "title": "Parse Current C File",
+            "category": "3C-PRO"
+        }
+    ],
+
+    "configuration": {
+      "title": "3C-PRO",
+        "properties": {
+        "3c-pro.backendUrl": {
+            "type": "string",
+            "default": "http://localhost:8080",
+            "description": "Base URL of the 3C-PRO backend.",
+            "scope": "application"
+        },
+        "3c-pro.requestTimeout": {
+            "type": "integer",
+            "default": 5000,
+            "minimum": 1000,
+            "maximum": 120000,
+            "description": "Backend request timeout in milliseconds."
+        },
+        "3c-pro.enabled": {
+            "type": "boolean",
+            "default": true,
+            "description": "Enable 3C-PRO analysis."
+        },
+        "3c-pro.autoAnalysis": {
+            "type": "boolean",
+            "default": true,
+            "description": "Automatically analyze C documents."
+        },
+        "3c-pro.debounceDelay": {
+            "type": "integer",
+            "default": 1000,
+            "minimum": 100,
+            "maximum": 10000,
+            "description": "Delay after editing before automatic analysis, in milliseconds."
+        },
+        "3c-pro.showCodeLens": {
+            "type": "boolean",
+            "default": true,
+            "description": "Show complexity information above C functions."
+        },
+        "3c-pro.showDecorations": {
+            "type": "boolean",
+            "default": true,
+            "description": "Show complexity-related editor decorations."
+        },
+        "3c-pro.showStatusBar": {
+            "type": "boolean",
+            "default": true,
+            "description": "Show the 3C-PRO status bar item."
+        }
+    }
+}
+
+},
   "scripts": {
     "vscode:prepublish": "npm run package",
     "compile": "npm run check-types && npm run lint && node esbuild.js",
@@ -35,9 +97,10 @@
     "test": "vscode-test"
   },
   "devDependencies": {
+    "@types/emscripten": "^1.41.6",
     "@types/mocha": "^10.0.10",
     "@types/node": "24.x",
-    "@types/vscode": "^1.148.0",
+    "@types/vscode": "1.146.0",
     "@vscode/test-cli": "^0.0.15",
     "@vscode/test-electron": "^3.0.0",
     "esbuild": "^0.28.1",
@@ -51,6 +114,8 @@
     "serialize-javascript": "^7.0.6"
   },
   "dependencies": {
+    "tree-sitter-c": "0.24.1",
+    "web-tree-sitter": "0.27.3",
     "zod": "^4.6.7"
   }
 }

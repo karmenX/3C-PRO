@@ -1,37 +1,41 @@
-
 import * as vscode from 'vscode';
 
-import { ConfigurationManager } from '../infrastructure/ConfigurationManager';
 import { ComplexityLevel } from '../models/ComplexityLevel';
 
-import type {
-    DocumentAnalysisResult
-} from '../models/DocumentAnalysisResult';
+/** @typedef {import('../models/DocumentAnalysisResult').DocumentAnalysisResult} DocumentAnalysisResult */
 
-export class DecorationManager implements vscode.Disposable {
+export class DecorationManager {
 
-    private readonly analysisResults =
-        new Map<string, DocumentAnalysisResult>();
+    /** @private @readonly @type {Map<string, DocumentAnalysisResult>} */
+    analysisResults = new Map();
 
-    private readonly lowDecoration =
+    /** @private @readonly */
+    lowDecoration =
         this.createDecoration('#4CAF50');
 
-    private readonly mediumDecoration =
+    /** @private @readonly */
+    mediumDecoration =
         this.createDecoration('#E5B94E');
 
-    private readonly highDecoration =
+    /** @private @readonly */
+    highDecoration =
         this.createDecoration('#EF5350');
 
-    private readonly unknownDecoration =
+    /** @private @readonly */
+    unknownDecoration =
         this.createDecoration('#808080');
 
-    constructor(
-        private readonly configurationManager: ConfigurationManager
-    ) {}
+    /** @param {import('../infrastructure/ConfigurationManager').ConfigurationManager} configurationManager */
+    constructor(configurationManager) {
+        this.configurationManager = configurationManager;
+    }
 
-    private createDecoration(
-        color: string
-    ): vscode.TextEditorDecorationType {
+    /**
+     * @private
+     * @param {string} color
+     * @returns {vscode.TextEditorDecorationType}
+     */
+    createDecoration(color) {
 
         return vscode.window.createTextEditorDecorationType({
             isWholeLine: true,
@@ -52,9 +56,8 @@ export class DecorationManager implements vscode.Disposable {
         });
     }
 
-    public updateResults(
-        result: DocumentAnalysisResult
-    ): void {
+    /** @param {DocumentAnalysisResult} result */
+    updateResults(result) {
 
         this.analysisResults.set(
             result.documentUri,
@@ -64,9 +67,8 @@ export class DecorationManager implements vscode.Disposable {
         this.refresh();
     }
 
-    public applyDecorations(
-        editor: vscode.TextEditor
-    ): void {
+    /** @param {vscode.TextEditor} editor */
+    applyDecorations(editor) {
 
         const document = editor.document;
 
@@ -97,13 +99,17 @@ export class DecorationManager implements vscode.Disposable {
             return;
         }
 
-        const low: vscode.DecorationOptions[] = [];
+        /** @type {vscode.DecorationOptions[]} */
+        const low = [];
 
-        const medium: vscode.DecorationOptions[] = [];
+        /** @type {vscode.DecorationOptions[]} */
+        const medium = [];
 
-        const high: vscode.DecorationOptions[] = [];
+        /** @type {vscode.DecorationOptions[]} */
+        const high = [];
 
-        const unknown: vscode.DecorationOptions[] = [];
+        /** @type {vscode.DecorationOptions[]} */
+        const unknown = [];
 
         for (const functionResult of result.functions) {
 
@@ -148,7 +154,8 @@ export class DecorationManager implements vscode.Disposable {
                 `Complexity level: ${level}`
             );
 
-            const decoration: vscode.DecorationOptions = {
+            /** @type {vscode.DecorationOptions} */
+            const decoration = {
                 range,
                 hoverMessage
             };
@@ -194,9 +201,8 @@ export class DecorationManager implements vscode.Disposable {
         );
     }
 
-    public clearEditorDecorations(
-        editor: vscode.TextEditor
-    ): void {
+    /** @param {vscode.TextEditor} editor */
+    clearEditorDecorations(editor) {
 
         editor.setDecorations(
             this.lowDecoration,
@@ -219,9 +225,8 @@ export class DecorationManager implements vscode.Disposable {
         );
     }
 
-    public clearResults(
-        documentUri: vscode.Uri
-    ): void {
+    /** @param {vscode.Uri} documentUri */
+    clearResults(documentUri) {
 
         this.analysisResults.delete(
             documentUri.toString()
@@ -230,14 +235,14 @@ export class DecorationManager implements vscode.Disposable {
         this.refresh();
     }
 
-    public clearAllResults(): void {
+    clearAllResults() {
 
         this.analysisResults.clear();
 
         this.refresh();
     }
 
-    public refresh(): void {
+    refresh() {
 
         for (const editor of vscode.window.visibleTextEditors) {
 
@@ -245,7 +250,7 @@ export class DecorationManager implements vscode.Disposable {
         }
     }
 
-    public dispose(): void {
+    dispose() {
 
         this.analysisResults.clear();
 

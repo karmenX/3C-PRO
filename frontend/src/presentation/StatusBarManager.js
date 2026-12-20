@@ -1,14 +1,11 @@
-
 import * as vscode from 'vscode';
 
 import { AnalysisStatus } from '../models/AnalysisStatus';
 
-export class StatusBarManager implements vscode.Disposable {
+export class StatusBarManager {
 
-    private readonly statusBarItem: vscode.StatusBarItem;
-
-    private currentStatus: AnalysisStatus =
-        AnalysisStatus.Ready;
+    /** @type {AnalysisStatus} */
+    currentStatus = AnalysisStatus.Ready;
 
     constructor() {
         this.statusBarItem =
@@ -22,10 +19,11 @@ export class StatusBarManager implements vscode.Disposable {
         this.setStatus(AnalysisStatus.Ready);
     }
 
-    public setStatus(
-        status: AnalysisStatus,
-        detail?: string
-    ): void {
+    /**
+     * @param {AnalysisStatus} status
+     * @param {string} [detail]
+     */
+    setStatus(status, detail) {
 
         this.currentStatus = status;
 
@@ -88,11 +86,13 @@ export class StatusBarManager implements vscode.Disposable {
         }
     }
 
-    public getStatus(): AnalysisStatus {
+    /** @returns {AnalysisStatus} */
+    getStatus() {
         return this.currentStatus;
     }
 
-    public setVisible(visible: boolean): void {
+    /** @param {boolean} visible */
+    setVisible(visible) {
         if (visible) {
             this.statusBarItem.show();
         } else {
@@ -100,7 +100,7 @@ export class StatusBarManager implements vscode.Disposable {
         }
     }
 
-    public dispose(): void {
+    dispose() {
         this.statusBarItem.dispose();
     }
 }

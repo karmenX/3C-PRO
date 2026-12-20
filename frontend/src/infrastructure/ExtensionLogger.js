@@ -1,39 +1,41 @@
-
 import * as vscode from 'vscode';
 
 export class ExtensionLogger {
-
-    private readonly outputChannel: vscode.OutputChannel;
 
     constructor() {
         this.outputChannel =
             vscode.window.createOutputChannel('3C-PRO');
     }
 
-    public info(message: string): void {
+    /** @param {string} message */
+    info(message) {
         this.write('INFO', message);
     }
 
-    public warning(message: string): void {
+    /** @param {string} message */
+    warning(message) {
         this.write('WARNING', message);
     }
 
-    public error(message: string): void {
+    /** @param {string} message */
+    error(message) {
         this.write('ERROR', message);
     }
 
-    public show(): void {
+    show() {
         this.outputChannel.show(true);
     }
 
-    public dispose(): void {
+    dispose() {
         this.outputChannel.dispose();
     }
 
-    private write(
-        level: string,
-        message: string
-    ): void {
+    /**
+     * @private
+     * @param {string} level
+     * @param {string} message
+     */
+    write(level, message) {
 
         const timestamp = new Date().toISOString();
 

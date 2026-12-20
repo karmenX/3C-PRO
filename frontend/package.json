@@ -12,6 +12,11 @@
   "activationEvents": [],
   "main": "./dist/extension.js",
   "contributes": {
+    "configurationDefaults": {
+      "[c]": {
+        "editor.codeLensFontSize": 16
+      }
+    },
     "commands": [
         {
             "command": "3c-pro.testBackendConnection",

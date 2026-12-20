@@ -52,7 +52,8 @@ export function activate(
         notificationManager,
         cParser,
         logger,
-        editorAdapter
+        editorAdapter,
+        codeLensProvider
     );
 
     // CodeLens registration

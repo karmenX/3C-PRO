@@ -1,3 +1,4 @@
+import { FeatureExtractor } from './FeatureExtractor';
 import * as path from 'node:path';
 
 import TreeSitter = require('web-tree-sitter');
@@ -11,6 +12,7 @@ const {
 } = TreeSitter;
 
 export class CParser {
+    private readonly featureExtractor = new FeatureExtractor();
 
     private parser: Parser | undefined;
 
@@ -110,6 +112,38 @@ export class CParser {
         }
 
         return tree;
+    }
+
+    // Tree-sitter rows are zero-based, just like VS Code lines.
+    public findFunctions(sourceCode: string) {
+        const tree = this.parse(sourceCode);
+        try {
+            const functions = [];
+            for (const node of tree.rootNode.descendantsOfType('function_definition')) {
+                if (node.hasError) {
+                    continue;
+                }
+
+                // Follow the declarator, avoiding identifiers inside parameters.
+                let name = node.childForFieldName('declarator');
+                while (name && name.type !== 'identifier') {
+                    name = name.childForFieldName('declarator')
+                        ?? (name.type === 'parenthesized_declarator' ? name.firstNamedChild : null);
+                }
+                if (name) {
+                    functions.push({
+                        functionName: name.text,
+                        startLine: node.startPosition.row,
+                        endLine: node.endPosition.row,
+                        code: node.text,
+                        features: this.featureExtractor.extract(node)
+                    });
+                }
+            }
+            return functions;
+        } finally {
+            tree.delete();
+        }
     }
 
     public isInitialized(): boolean {

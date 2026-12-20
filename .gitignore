@@ -1,4 +1,4 @@
-<<<<<<< HEAD
+
 # ==========================================
 # 3C-PRO - Global Git Ignore Configuration
 # ==========================================
@@ -23,7 +23,7 @@ target/
 .idea/
 *.iml
 
-# Python - ML  
+# Python - ML / LLM Services
 __pycache__/
 *.py[cod]
 .venv/
@@ -32,11 +32,6 @@ venv/
 .mypy_cache/
 .ruff_cache/
 .ipynb_checkpoints/
-
-#LLM Services
-.env
-target/
-
 
 # Testing & Coverage
 coverage/
@@ -57,4 +52,3 @@ logs/
 *.tmp
 *.swp
 *.swo
->>>>>>> origin/develop

@@ -2,27 +2,36 @@ import * as vscode from 'vscode';
 
 export class NotificationManager {
 
-    private readonly prefix = '3C-PRO';
+    /** @private @readonly */
+    prefix = '3C-PRO';
 
-    public showInformation(message: string): void {
+    /** @param {string} message */
+    showInformation(message) {
         void vscode.window.showInformationMessage(
             this.formatMessage(message)
         );
     }
 
-    public showWarning(message: string): void {
+    /** @param {string} message */
+    showWarning(message) {
         void vscode.window.showWarningMessage(
             this.formatMessage(message)
         );
     }
 
-    public showError(message: string): void {
+    /** @param {string} message */
+    showError(message) {
         void vscode.window.showErrorMessage(
             this.formatMessage(message)
         );
     }
 
-    private formatMessage(message: string): string {
+    /**
+     * @private
+     * @param {string} message
+     * @returns {string}
+     */
+    formatMessage(message) {
         return `${this.prefix}: ${message}`;
     }
 }

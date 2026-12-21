@@ -18,11 +18,22 @@ const featuresSchema = z.object({
     no_of_parameters: count
 });
 
+// Response of the ML VM, forwarded unchanged by the backend's /api/ml/predict.
 const predictionSchema = z.object({
-    score: z.number().int().min(1).max(10),
-    version_id: z.number().int(),
-    active_model: z.string().trim().min(1)
-});
+    prediction: z.number().int().min(1).max(10),
+    func_no: z.number().int().nonnegative(),
+    mock: z.boolean(),
+    model: z.string().trim().min(1),
+    version_id: z.number().int().nonnegative(),
+    output: z.string()
+}).transform(vm => ({
+    score: vm.prediction,
+    active_model: vm.model,
+    version_id: vm.version_id,
+    message: vm.output,
+    func_no: vm.func_no,
+    mock: vm.mock
+}));
 
 export type PredictionResponse = z.infer<typeof predictionSchema>;
 
@@ -120,14 +131,16 @@ export class ApiClient {
         versionId?: number
     ): Promise<PredictionResponse> {
         const { baseUrl, timeoutMs } = this.getRequestConfiguration();
+        // Only extracted features (and optionally a model version) are sent;
+        // without a version the ML VM uses its active model.
         const body = {
             features: featuresSchema.parse(features),
             ml_model: versionId === undefined
                 ? undefined
-                : { version_id: z.number().int().parse(versionId) }
+                : { version_id: z.number().int().nonnegative().parse(versionId) }
         };
 
-        const response = await fetch(`${baseUrl}/api/predictions`, {
+        const response = await fetch(`${baseUrl}/api/ml/predict`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
             body: JSON.stringify(body),

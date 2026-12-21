@@ -14,4 +14,12 @@ export interface FunctionAnalysisResult {
     readonly complexityScore: number;
 
     readonly complexityLevel?: ComplexityLevel;
+
+    readonly model?: string;
+
+    // Output text returned by the ML VM, e.g. "MOCK ML: PREDICTION: 7, FUNC NO: 12".
+    readonly message?: string;
+
+    // True when the ML VM could not be reached for this function.
+    readonly unavailable?: boolean;
 }

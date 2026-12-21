@@ -1,7 +1,5 @@
 import numpy as np
 import pandas as pd
-import matplotlib.pyplot as plt
-import seaborn as sns
 from sklearn.model_selection import GroupKFold, GroupShuffleSplit, GridSearchCV
 from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import StandardScaler
@@ -10,7 +8,7 @@ from sklearn.metrics import mean_absolute_error, mean_squared_error, r2_score
 from sklearn.metrics import accuracy_score
 
 
-df = pd.read_csv("survey-param.csv", sep=";", decimal=",")
+df = pd.read_csv("data/survey-param.csv", sep=";", decimal=",")
 df.insert(1, "Function_ID", pd.to_numeric(df["Question No"].astype(str).str.replace(r"-m$", "", regex=True)))
 
 print(df.sort_values(by=["Function_ID"]).reset_index(drop=True))
@@ -82,3 +80,7 @@ results = pd.DataFrame({
 })
 
 print(results)
+
+import joblib
+joblib.dump(best_model, "storage/svr_v1.joblib")
+print("Saved storage/svr_v1.joblib")

@@ -1,7 +1,19 @@
-import os, random, threading
+import math, os, threading
 from typing import Optional
+
+import joblib
+import pandas as pd
 from fastapi import FastAPI, Header, HTTPException
 from pydantic import BaseModel, Field, ConfigDict
+
+from pathlib import Path
+
+# Model file written by app/models/SVR.py (run it first: venv/bin/python app/models/SVR.py).
+STORAGE_DIR = Path(__file__).resolve().parent.parent / "storage"
+
+# Training columns in training order (SVR.py drops Question No, Result, Function_ID, Mystery).
+FEATURE_COLUMNS = ["LOC", "Nesting level", "If", "Else", "For", "While", "Switch",
+                   "And/or", "Ternary", "Break", "Pointer", "Recursive", "No of parameters"]
 
 API_KEY = os.environ["API_KEY"]
 app = FastAPI()
@@ -10,9 +22,20 @@ app = FastAPI()
 _request_count = 0
 _lock = threading.Lock()
 
-# Active model info; set by the VM's own model selection once real models exist.
-# version_id 0 = mock (real model versions start from 1).
-ACTIVE_MODEL = {"version_id": 0, "name": "MOCK ML"}
+# Active model, loaded once at startup.
+ACTIVE_MODEL = {
+    "version_id": 1,
+    "name": "SVR",
+    "model": joblib.load(STORAGE_DIR / "svr_v1.joblib"),
+}
+
+# Request field name -> training column name
+FEATURE_MAP = {
+    "LOC": "LOC", "nesting_level": "Nesting level", "if": "If", "else": "Else",
+    "for": "For", "while": "While", "switch": "Switch", "and_or": "And/or",
+    "ternary": "Ternary", "break": "Break", "pointer": "Pointer",
+    "recursive": "Recursive", "no_of_parameters": "No of parameters",
+}
 
 
 class Features(BaseModel):
@@ -57,17 +80,19 @@ def predict(req: PredictRequest, x_api_key: str = Header(None)):
     with _lock:
         _request_count += 1
         func_no = _request_count
-    # MOCK: no model is loaded yet, the prediction is a random number.
+    # Only one model exists, so every request is answered by it, whatever version_id was sent.
     requested = req.ml_model.version_id if req.ml_model else None
-    # MOCK: only the mock model exists, so every request is served by it,
-    # whether or not a version_id was sent.
-    prediction = random.randint(1, 10)
-    output = f"MOCK ML: PREDICTION: {prediction}, FUNC NO: {func_no}"
-    print(output, f"requested_version={requested}", req.features.model_dump(by_alias=True), flush=True)
+    features = req.features.model_dump(by_alias=True)
+    row = pd.DataFrame([{FEATURE_MAP[k]: v for k, v in features.items()}])[FEATURE_COLUMNS]
+    raw = float(ACTIVE_MODEL["model"].predict(row)[0])
+    # Round half up and keep within 1-10: the extension expects an integer score.
+    prediction = max(1, min(10, math.floor(raw + 0.5)))
+    output = f"{ACTIVE_MODEL['name']}: PREDICTION: {prediction}, FUNC NO: {func_no}"
+    print(output, f"raw={raw:.3f}", f"requested_version={requested}", features, flush=True)
     return {
         "prediction": prediction,
         "func_no": func_no,
-        "mock": True,
+        "mock": False,
         "model": ACTIVE_MODEL["name"],
         "version_id": ACTIVE_MODEL["version_id"],
         "output": output,

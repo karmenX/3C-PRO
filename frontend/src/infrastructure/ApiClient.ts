@@ -19,11 +19,22 @@ const featuresSchema = z.object({
     no_of_parameters: count
 });
 
+// Response of the ML VM, forwarded unchanged by the backend's /api/ml/predict.
 const predictionSchema = z.object({
-    score: z.number().int().min(1).max(10),
-    version_id: z.number().int(),
-    active_model: z.string().trim().min(1)
-});
+    prediction: z.number().int().min(1).max(10),
+    func_no: z.number().int().nonnegative(),
+    mock: z.boolean(),
+    model: z.string().trim().min(1),
+    version_id: z.number().int().nonnegative(),
+    output: z.string()
+}).transform(vm => ({
+    score: vm.prediction,
+    active_model: vm.model,
+    version_id: vm.version_id,
+    message: vm.output,
+    func_no: vm.func_no,
+    mock: vm.mock
+}));
 
 export type PredictionResponse = z.infer<typeof predictionSchema>;
 
@@ -157,11 +168,11 @@ export class ApiClient {
             features: featuresSchema.parse(features),
             ml_model: versionId === undefined
                 ? undefined
-                : { version_id: z.number().int().parse(versionId) }
+                : { version_id: z.number().int().nonnegative().parse(versionId) }
         };
 
         return predictionSchema.parse(
-            await this.requestJson('/api/predictions', JSON.stringify(body))
+            await this.requestJson('/api/ml/predict', JSON.stringify(body))
         );
     }
 }

@@ -3,8 +3,11 @@ package com.threecpro.backend;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import com.threecpro.backend.ml.MLClient;
+import com.threecpro.backend.ml.MLDto;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.MediaType;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
@@ -18,6 +21,8 @@ import static org.hamcrest.Matchers.greaterThanOrEqualTo;
 import static org.hamcrest.Matchers.isA;
 import static org.hamcrest.Matchers.lessThanOrEqualTo;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -32,11 +37,17 @@ class PrototypeApiIntegrationTest {
     @Autowired
     private WebApplicationContext webApplicationContext;
 
+    // Stub the ML VM so tests do not depend on the live service.
+    @MockitoBean
+    private MLClient mlClient;
+
     private MockMvc mockMvc;
 
     @BeforeEach
     void setUp() {
         this.mockMvc = MockMvcBuilders.webAppContextSetup(this.webApplicationContext).build();
+        when(mlClient.predict(any())).thenReturn(new MLDto.PredictionResponse(
+                5, 1, true, "MOCK ML", 0, "MOCK ML: PREDICTION: 5, FUNC NO: 1"));
     }
 
     @Test
@@ -54,7 +65,7 @@ class PrototypeApiIntegrationTest {
         mockMvc.perform(get("/v3/api-docs"))
                 .andExpect(status().isOk())
                 .andExpect(content().string(containsString("\"/api/users\"")))
-                .andExpect(content().string(containsString("\"/api/predictions\"")));
+                .andExpect(content().string(containsString("\"/api/ml/predict\"")));
     }
 
     @Test
@@ -213,8 +224,8 @@ class PrototypeApiIntegrationTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.n_samples").value(125));
 
-        // Predict using active model (SRS Fig 10 -> Fig 11)
-        mockMvc.perform(post("/api/predictions")
+        // Predict via the ML VM (stubbed MLClient)
+        mockMvc.perform(post("/api/ml/predict")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
                                 {
@@ -236,14 +247,17 @@ class PrototypeApiIntegrationTest {
                                 }
                                 """))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.score").value(isA(Integer.class)))
-                .andExpect(jsonPath("$.score").value(greaterThanOrEqualTo(1)))
-                .andExpect(jsonPath("$.score").value(lessThanOrEqualTo(10)))
-                .andExpect(jsonPath("$.version_id").value(v2Id))
-                .andExpect(jsonPath("$.active_model").value("SVR"));
+                .andExpect(jsonPath("$.prediction").value(isA(Integer.class)))
+                .andExpect(jsonPath("$.prediction").value(greaterThanOrEqualTo(1)))
+                .andExpect(jsonPath("$.prediction").value(lessThanOrEqualTo(10)))
+                .andExpect(jsonPath("$.func_no").value(1))
+                .andExpect(jsonPath("$.mock").value(true))
+                .andExpect(jsonPath("$.model").value("MOCK ML"))
+                .andExpect(jsonPath("$.version_id").value(0))
+                .andExpect(jsonPath("$.output").value("MOCK ML: PREDICTION: 5, FUNC NO: 1"));
 
-        // Predict using explicit model version (SRS Fig 15 -> Fig 11)
-        mockMvc.perform(post("/api/predictions")
+        // Predict with an explicit model version (optional ml_model)
+        mockMvc.perform(post("/api/ml/predict")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
                                 {
@@ -263,13 +277,12 @@ class PrototypeApiIntegrationTest {
                                     "no_of_parameters": 4
                                   },
                                   "ml_model": {
-                                    "version_id": %d
+                                    "version_id": 0
                                   }
                                 }
-                                """.formatted(v1Id)))
+                                """))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.version_id").value(v1Id))
-                .andExpect(jsonPath("$.active_model").value("mockmlmodel"));
+                .andExpect(jsonPath("$.version_id").value(0));
 
         // Reactivate v1 and ensure v2 is deactivated
         mockMvc.perform(put("/api/models/{id}/activate", v1Id))
@@ -281,7 +294,7 @@ class PrototypeApiIntegrationTest {
                 .andExpect(jsonPath("$.is_active").value(false));
 
         // Validation: reject negative feature values
-        mockMvc.perform(post("/api/predictions")
+        mockMvc.perform(post("/api/ml/predict")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
                                 {

@@ -158,8 +158,6 @@ export class ComplexityCodeLensProvider {
                 0
             );
 
-            const isMock = 'model' in functionResult &&
-                /mock/i.test(String(functionResult.model));
             const score = functionResult.complexityScore;
             const indicator = score <= 3 ? '🟢' : score <= 7 ? '🟠' : '🔴';
             const id = functionResult.functionId;
@@ -174,7 +172,9 @@ export class ComplexityCodeLensProvider {
             codeLenses.push(
                 button('More', 'More $(chevron-down)'),
                 new vscode.CodeLens(range, {
-                    title: `${indicator} Complexity: ${score}/10${isMock ? ' (mock)' : ''}`,
+                    title: functionResult.unavailable
+                        ? '⚠️ Prediction unavailable'
+                        : `${indicator} ${functionResult.message ?? `Complexity: ${score}/10`}`,
                     command: ''
                 }),
                 button('Refactor', '$(tools) Refactor')

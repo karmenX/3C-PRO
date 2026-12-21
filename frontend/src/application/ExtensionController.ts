@@ -10,6 +10,13 @@ import { ExtensionLogger } from '../infrastructure/ExtensionLogger';
 import { CParser } from '../analysis/CParser';
 import { EditorAdapter } from '../infrastructure/EditorAdapter';
 
+interface CachedPrediction {
+    featuresKey: string;
+    score: number;
+    model: string;
+    message: string;
+}
+
 export class ExtensionController {
 
     private readonly timers = new Map<vscode.TextDocument, ReturnType<typeof setTimeout>>();
@@ -17,6 +24,9 @@ export class ExtensionController {
         version: number;
         task: Promise<void>;
     }>();
+
+    // Last ML VM result per document and function; a function is re-sent only when its features change.
+    private readonly predictionCache = new Map<string, Map<string, CachedPrediction>>();
 
     constructor(
         private readonly apiClient: ApiClient,
@@ -76,6 +86,7 @@ export class ExtensionController {
             }
             this.timers.clear();
             this.running.clear();
+            this.predictionCache.clear();
         };
 
         context.subscriptions.push(
@@ -87,6 +98,7 @@ export class ExtensionController {
                 }
             }),
             this.editorAdapter.onDidCloseDocument(document => {
+                this.predictionCache.delete(document.uri.toString());
                 this.cancelTimer(document);
                 this.running.delete(document);
             }),
@@ -137,43 +149,74 @@ export class ExtensionController {
             this.editorAdapter.getSourceCode(document)
         );
         this.logger.info(`Detected functions: ${functions.length}`);
+        const uri = document.uri.toString();
+        const cache = this.predictionCache.get(uri) ?? new Map<string, CachedPrediction>();
+        this.predictionCache.set(uri, cache);
         const results = [];
         this.codeLensProvider.clearResults(document.uri);
+        let offline = false;
         for (const fn of functions) {
             if (!current()) {
                 return;
             }
-            this.logger.info(`Requesting score for ${fn.functionName} (POST /api/predictions)`);
-            let prediction;
-            try {
-                prediction = await this.apiClient.predictComplexity(fn.features);
-            } catch (error) {
-                if (current()) {
-                    this.logger.warning(`Prediction failed for ${fn.functionName}: ${String(error)}`);
-                    vscode.window.setStatusBarMessage('3C-PRO: Prediction unavailable. See Output.', 5000);
+            // Only the extracted features decide whether a new ML VM request is needed.
+            const featuresKey = JSON.stringify(fn.features);
+            let cached = cache.get(fn.functionName);
+            const reused = cached?.featuresKey === featuresKey;
+            if (!reused) {
+                cached = undefined;
+                if (!offline) {
+                    try {
+                        const prediction = await this.apiClient.predictComplexity(fn.features);
+                        if (!current()) {
+                            return;
+                        }
+                        cached = {
+                            featuresKey,
+                            score: prediction.score,
+                            model: prediction.active_model,
+                            message: prediction.message
+                        };
+                        cache.set(fn.functionName, cached);
+                    } catch (error) {
+                        if (!current()) {
+                            return;
+                        }
+                        offline = true;
+                        this.logger.warning(`Prediction unavailable (${String(error)}).`);
+                    }
                 }
-                return;
             }
             if (!current()) {
                 return;
             }
-            const { score, active_model: model } = prediction;
             results.push({
                 functionId: `${fn.startLine}:${fn.functionName}`,
                 functionName: fn.functionName,
                 startLine: fn.startLine,
                 endLine: fn.endLine,
-                complexityScore: score,
-                model
+                complexityScore: cached?.score ?? 0,
+                model: cached?.model,
+                message: cached?.message,
+                unavailable: !cached
             });
             this.logger.info(
-                `${fn.functionName} (lines ${fn.startLine + 1}-${fn.endLine + 1})` +
-                ` — Complexity: ${score}/10 [${model}]`
+                `${fn.functionName} (lines ${fn.startLine + 1}-${fn.endLine + 1}) — ` +
+                (cached ? `${cached.message}${reused ? ' (unchanged, not re-sent)' : ''}` : 'Prediction unavailable')
             );
+        }
+        if (current()) {
+            // Drop functions that no longer exist in the document.
+            const names = new Set(functions.map(fn => fn.functionName));
+            for (const name of [...cache.keys()]) {
+                if (!names.has(name)) {
+                    cache.delete(name);
+                }
+            }
             this.codeLensProvider.updateResults({
                 documentUri: document.uri.toString(),
                 documentVersion: version,
-                functions: results.slice()
+                functions: results
             });
         }
     }

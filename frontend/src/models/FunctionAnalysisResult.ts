@@ -21,5 +21,9 @@ export interface FunctionAnalysisResult {
     readonly message?: string;
 
     // True when the ML VM could not be reached for this function.
+    readonly mock?: boolean;
+
+    readonly pending?: boolean;
+
     readonly unavailable?: boolean;
 }

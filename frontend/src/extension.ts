@@ -1,5 +1,6 @@
 
 import * as vscode from 'vscode';
+import { RefactorPanel } from './presentation/RefactorPanel';
 
 import { ExtensionController } from './application/ExtensionController';
 import { ApiClient } from './infrastructure/ApiClient';
@@ -45,6 +46,10 @@ export function activate(
     const cParser = new CParser(
         context.asAbsolutePath('dist/wasm')
     );
+
+    const refactorPanel = new RefactorPanel(apiClient, cParser);
+    context.subscriptions.push(refactorPanel);
+    codeLensProvider.onRefactor = (document, id) => refactorPanel.open(document, id);
 
     // Application
     const extensionController = new ExtensionController(

@@ -11,7 +11,8 @@ import { CParser } from '../analysis/CParser';
 import { EditorAdapter } from '../infrastructure/EditorAdapter';
 
 interface CachedPrediction {
-    featuresKey: string;
+    code: string;
+    mock: boolean;
     score: number;
     model: string;
     message: string;
@@ -25,7 +26,7 @@ export class ExtensionController {
         task: Promise<void>;
     }>();
 
-    // Last ML VM result per document and function; a function is re-sent only when its features change.
+    // Last ML VM result per document and function; a function is re-sent only when its source changes.
     private readonly predictionCache = new Map<string, Map<string, CachedPrediction>>();
 
     constructor(
@@ -41,16 +42,34 @@ export class ExtensionController {
         context: vscode.ExtensionContext
     ): void {
 
+        const once = (run: () => Promise<void>) => {
+            let running = false;
+            return async () => {
+                if (running) {
+                    return;
+                }
+                running = true;
+                try {
+                    await run();
+                } catch (error) {
+                    this.logger.error(String(error));
+                    this.notificationManager.showError('Command failed. See Output for details.');
+                } finally {
+                    running = false;
+                }
+            };
+        };
+
         const testBackendConnectionCommand =
             vscode.commands.registerCommand(
                 COMMANDS.TEST_BACKEND_CONNECTION,
-                () => this.testBackendConnection()
+                once(() => this.testBackendConnection())
             );
 
         const parseCurrentCFileCommand =
             vscode.commands.registerCommand(
                 COMMANDS.PARSE_CURRENT_C_FILE,
-                () => this.parseCurrentCFile()
+                once(() => this.parseCurrentCFile())
             );
 
         context.subscriptions.push(
@@ -59,8 +78,7 @@ export class ExtensionController {
         );
 
         const settings = new ConfigurationManager();
-        const schedule = (): void => {
-            const document = this.editorAdapter.getActiveDocument();
+        const schedule = (document = this.editorAdapter.getActiveDocument()): void => {
             if (!document || !this.editorAdapter.isCDocument(document)) {
                 return;
             }
@@ -90,11 +108,11 @@ export class ExtensionController {
         };
 
         context.subscriptions.push(
-            this.editorAdapter.onDidChangeActiveEditor(schedule),
+            this.editorAdapter.onDidChangeActiveEditor(() => schedule()),
             this.editorAdapter.onDidChangeDocument(event => {
-                if (event.contentChanges.length &&
-                    event.document === this.editorAdapter.getActiveDocument()) {
-                    schedule();
+                // Workspace edits also arrive while the comparison webview has focus.
+                if (event.contentChanges.length) {
+                    schedule(event.document);
                 }
             }),
             this.editorAdapter.onDidCloseDocument(document => {
@@ -152,72 +170,79 @@ export class ExtensionController {
         const uri = document.uri.toString();
         const cache = this.predictionCache.get(uri) ?? new Map<string, CachedPrediction>();
         this.predictionCache.set(uri, cache);
-        const results = [];
-        this.codeLensProvider.clearResults(document.uri);
-        let offline = false;
-        for (const fn of functions) {
-            if (!current()) {
-                return;
+        const keys = new Set(functions.map(fn => fn.functionName));
+        for (const name of cache.keys()) {
+            if (!keys.has(name)) {
+                cache.delete(name);
             }
-            // Only the extracted features decide whether a new ML VM request is needed.
-            const featuresKey = JSON.stringify(fn.features);
-            let cached = cache.get(fn.functionName);
-            const reused = cached?.featuresKey === featuresKey;
-            if (!reused) {
-                cached = undefined;
-                if (!offline) {
-                    try {
-                        const prediction = await this.apiClient.predictComplexity(fn.features);
-                        if (!current()) {
-                            return;
-                        }
-                        cached = {
-                            featuresKey,
-                            score: prediction.score,
-                            model: prediction.active_model,
-                            message: prediction.message
-                        };
-                        cache.set(fn.functionName, cached);
-                    } catch (error) {
-                        if (!current()) {
-                            return;
-                        }
-                        offline = true;
-                        this.logger.warning(`Prediction unavailable (${String(error)}).`);
-                    }
-                }
-            }
-            if (!current()) {
-                return;
-            }
-            results.push({
+        }
+
+        // Never send source text to ML. Compare locally so even edits with
+        // identical AST metrics trigger a new prediction for that function.
+        const results = functions.map(fn => {
+            const saved = cache.get(fn.functionName);
+            const hit = saved?.code === fn.code ? saved : undefined;
+            return {
                 functionId: `${fn.startLine}:${fn.functionName}`,
                 functionName: fn.functionName,
                 startLine: fn.startLine,
                 endLine: fn.endLine,
-                complexityScore: cached?.score ?? 0,
-                model: cached?.model,
-                message: cached?.message,
-                unavailable: !cached
-            });
-            this.logger.info(
-                `${fn.functionName} (lines ${fn.startLine + 1}-${fn.endLine + 1}) — ` +
-                (cached ? `${cached.message}${reused ? ' (unchanged, not re-sent)' : ''}` : 'Prediction unavailable')
-            );
-        }
-        if (current()) {
-            // Drop functions that no longer exist in the document.
-            const names = new Set(functions.map(fn => fn.functionName));
-            for (const name of [...cache.keys()]) {
-                if (!names.has(name)) {
-                    cache.delete(name);
-                }
+                complexityScore: hit?.score ?? 0,
+                model: hit?.model,
+                message: hit?.message,
+                mock: hit?.mock,
+                pending: !hit,
+                unavailable: false
+            };
+        });
+        const publish = () => this.codeLensProvider.updateResults({
+            documentUri: uri,
+            documentVersion: version,
+            functions: results
+        });
+        publish();
+
+        for (const [index, fn] of functions.entries()) {
+            const result = results[index];
+            if (!result.pending) {
+                continue;
             }
-            this.codeLensProvider.updateResults({
-                documentUri: document.uri.toString(),
-                documentVersion: version,
-                functions: results
-            });
+            if (!current()) {
+                return;
+            }
+            try {
+                const prediction = await this.apiClient.predictComplexity(fn.features);
+                if (!current()) {
+                    return;
+                }
+                cache.set(fn.functionName, {
+                    code: fn.code,
+                    score: prediction.score,
+                    model: prediction.active_model,
+                    message: prediction.message,
+                    mock: prediction.mock
+                });
+                result.complexityScore = prediction.score;
+                result.model = prediction.active_model;
+                result.message = prediction.message;
+                result.mock = prediction.mock;
+                result.pending = false;
+                this.logger.info(`${fn.functionName}: ${prediction.score}/10 [${prediction.active_model}]`);
+            } catch (error) {
+                if (!current()) {
+                    return;
+                }
+                this.logger.warning(`Prediction unavailable (${String(error)}).`);
+                for (const item of results) {
+                    if (item.pending) {
+                        item.pending = false;
+                        item.unavailable = true;
+                    }
+                }
+                publish();
+                return;
+            }
+            publish();
         }
     }
 
@@ -271,6 +296,9 @@ export class ExtensionController {
 
             await this.cParser.initialize();
 
+            if (document.isClosed) {
+                return;
+            }
             const sourceCode =
                 this.editorAdapter.getSourceCode(document);
 

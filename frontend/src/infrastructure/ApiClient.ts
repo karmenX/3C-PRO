@@ -101,8 +101,9 @@ export class ApiClient {
         };
     }
 
-    private async requestJson(path: string, payload?: string): Promise<unknown> {
-        const { baseUrl, timeoutMs } = this.getRequestConfiguration();
+    private async requestJson(path: string, payload?: string, minimumMs = 0): Promise<unknown> {
+        const { baseUrl, timeoutMs: configured } = this.getRequestConfiguration();
+        const timeoutMs = Math.max(configured, minimumMs);
         const url = new URL(baseUrl + path);
         const method = payload === undefined ? 'GET' : 'POST';
         const headers = { Accept: 'application/json', 'Content-Type': 'application/json' };
@@ -154,6 +155,14 @@ export class ApiClient {
         } finally {
             clearTimeout(timer);
         }
+    }
+
+    public async refactor(code: string) {
+        const response = await this.requestJson('/api/refactor', JSON.stringify({ code }), 60000);
+        return z.object({
+            refactoredCode: z.string().trim().min(1),
+            model: z.string()
+        }).parse(response);
     }
 
     public async checkHealth(): Promise<HealthResponse> {

@@ -19,75 +19,55 @@ export class ComplexityCodeLensProvider {
         this.configurationManager = configurationManager;
     }
 
-    /** @private @readonly */
-    moreKind = vscode.CodeActionKind.Empty.append('threecpro.more');
+    /** @type {((document: vscode.TextDocument, id: string) => void) | undefined} */
+    onRefactor;
+
+    /** @private */
+    menuOpen = false;
 
     /** @private @readonly */
-    actions = vscode.languages.registerCodeActionsProvider(
-        { language: 'c' },
-        {
-            provideCodeActions: (document, range, context) => {
-                // Keep these actions out of unrelated Quick Fix menus.
-                if (context.only?.value !== this.moreKind.value) {
-                    return [];
-                }
-                const uri = document.uri.toString();
+    more = vscode.commands.registerCommand('3c-pro.functionMenu', async () => {
+        if (this.menuOpen) {
+            return;
+        }
+        this.menuOpen = true;
+        try {
+            const choice = await vscode.window.showQuickPick(
+                ['See Detailed Report', 'Give Feedback'],
+                { title: '3C-PRO · More' }
+            );
+            if (choice) {
+                void Promise.resolve(vscode.window.showInformationMessage(
+                    `3C-PRO: “${choice}” is not available in this prototype yet.`
+                )).catch(error => console.warn('3C-PRO notification failed', error));
+            }
+        } catch (error) {
+            console.warn('3C-PRO menu unavailable', error);
+        } finally {
+            this.menuOpen = false;
+        }
+    });
+
+    /** @private @readonly */
+    refactor = vscode.commands.registerCommand(
+        '3c-pro.refactorFunction',
+        /** @param {string} uri @param {number} version @param {string} id */
+        async (uri, version, id) => {
+            try {
+                const document = vscode.window.activeTextEditor?.document;
                 const result = this.analysisResults.get(uri);
-                if (!result || result.documentVersion !== document.version) {
-                    return [];
-                }
-                const fn = result.functions.find(item => item.startLine === range.start.line);
-                if (!fn) {
-                    return [];
-                }
-                return ['See detailed report', 'Give Feedback'].map(title => {
-                    const item = new vscode.CodeAction(title, this.moreKind);
-                    item.command = {
-                        title,
-                        command: '3c-pro.functionMenu',
-                        arguments: [uri, document.version, fn.functionId, title]
-                    };
-                    return item;
-                });
-            }
-        },
-        { providedCodeActionKinds: [this.moreKind] }
-    );
-
-    /** @private @readonly */
-    menu = vscode.commands.registerCommand(
-        '3c-pro.functionMenu',
-        /**
-         * @param {string} uri
-         * @param {number} version
-         * @param {string} id
-         * @param {string} action
-         */
-        (uri, version, id, action) => {
-            const result = this.analysisResults.get(uri);
-            const fn = result?.functions.find(item => item.functionId === id);
-            if (!fn || !result || result.documentVersion !== version) {
-                return;
-            }
-
-            if (action === 'More') {
-                const editor = vscode.window.activeTextEditor;
-                if (!editor || editor.document.uri.toString() !== uri ||
-                    editor.document.version !== version) {
+                if (!document || document.isClosed || document.languageId !== 'c' ||
+                    document.uri.toString() !== uri || document.version !== version ||
+                    !result || result.documentVersion !== version ||
+                    !result.functions.some(fn => fn.functionId === id)) {
                     return;
                 }
-                // The first CodeLens and the native menu share the indentation edge.
-                const line = editor.document.lineAt(fn.startLine);
-                const anchor = new vscode.Position(fn.startLine, line.firstNonWhitespaceCharacterIndex);
-                editor.selection = new vscode.Selection(anchor, anchor);
-                return vscode.commands.executeCommand('editor.action.codeAction', {
-                    kind: this.moreKind.value,
-                    apply: 'never'
-                });
-            } else {
-                void vscode.window.showInformationMessage(
-                    `${action} for ${fn.functionName} is not connected yet.`
-                );
+                const config = this.configurationManager.getConfiguration(document.uri);
+                if (config.enabled && config.showCodeLens) {
+                    await this.onRefactor?.(document, id);
+                }
+            } catch {
+                void vscode.window.showWarningMessage('3C-PRO: Could not open Refactor. Run analysis again.');
             }
         }
     );
@@ -161,24 +141,29 @@ export class ComplexityCodeLensProvider {
             const score = functionResult.complexityScore;
             const indicator = score <= 3 ? '🟢' : score <= 7 ? '🟠' : '🔴';
             const id = functionResult.functionId;
-            /** @param {string} action @param {string} [title] */
-            const button = (action, title = action) => new vscode.CodeLens(range, {
-                title,
-                tooltip: `${action} · ${functionResult.functionName}`,
-                command: '3c-pro.functionMenu',
-                arguments: [result.documentUri, result.documentVersion, id, action]
-            });
-
             codeLenses.push(
-                button('More', 'More $(chevron-down)'),
                 new vscode.CodeLens(range, {
-                    title: functionResult.unavailable
-                        ? '⚠️ Prediction unavailable'
-                        : `${indicator} ${functionResult.message ?? `Complexity: ${score}/10`}`,
-                    command: ''
+                    title: 'More $(chevron-down)',
+                    command: '3c-pro.functionMenu'
                 }),
-                button('Refactor', '$(tools) Refactor')
+                new vscode.CodeLens(range, {
+                    title: functionResult.pending
+                        ? '$(sync~spin) Analyzing…'
+                        : functionResult.unavailable
+                            ? '⚠️ Prediction unavailable'
+                            : `${indicator} Complexity: ${score}/10${functionResult.mock ? ' (Mock)' : ''}`,
+                    tooltip: functionResult.message,
+                    command: ''
+                })
             );
+            if (this.onRefactor) {
+                codeLenses.push(new vscode.CodeLens(range, {
+                    title: '$(tools) Refactor',
+                    tooltip: `Refactor · ${functionResult.functionName}`,
+                    command: '3c-pro.refactorFunction',
+                    arguments: [result.documentUri, result.documentVersion, id]
+                }));
+            }
         }
 
         return codeLenses;
@@ -220,8 +205,8 @@ export class ComplexityCodeLensProvider {
 
         this.analysisResults.clear();
 
-        this.actions.dispose();
-        this.menu.dispose();
+        this.more.dispose();
+        this.refactor.dispose();
         this.changeEmitter.dispose();
     }
 }

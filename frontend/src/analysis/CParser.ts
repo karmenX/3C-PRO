@@ -135,6 +135,7 @@ export class CParser {
                         functionName: name.text,
                         startLine: node.startPosition.row,
                         endLine: node.endPosition.row,
+                        startOffset: node.startIndex,
                         code: node.text,
                         features: this.featureExtractor.extract(node)
                     });

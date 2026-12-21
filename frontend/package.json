@@ -26,6 +26,7 @@
         {
             "command": "3c-pro.parseCurrentCFile",
             "title": "Parse Current C File",
+            "enablement": "editorLangId == c && config.3c-pro.enabled",
             "category": "3C-PRO"
         }
     ],

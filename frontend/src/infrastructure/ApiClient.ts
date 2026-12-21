@@ -1,3 +1,4 @@
+import { request } from 'node:http';
 import { z } from 'zod';
 import type { CodeFeatures } from '../analysis/FeatureExtractor';
 
@@ -89,37 +90,69 @@ export class ApiClient {
         };
     }
 
-    public async checkHealth(): Promise<HealthResponse> {
-
-        const { baseUrl, timeoutMs } =
-            this.getRequestConfiguration();
-
-        const url = `${baseUrl}/api/health`;
-
-        const response = await fetch(url, {
-            method: 'GET',
-            headers: {
-                'Accept': 'application/json'
-            },
-            signal: AbortSignal.timeout(timeoutMs)
+    private async requestJson(path: string, payload?: string): Promise<unknown> {
+        const { baseUrl, timeoutMs } = this.getRequestConfiguration();
+        const url = new URL(baseUrl + path);
+        const method = payload === undefined ? 'GET' : 'POST';
+        const headers = { Accept: 'application/json', 'Content-Type': 'application/json' };
+        const controller = new AbortController();
+        const signal = controller.signal;
+        let timer: ReturnType<typeof setTimeout> | undefined;
+        // Bound the entire request, including connection setup and reading the body.
+        const deadline = new Promise<never>((_, reject) => {
+            timer = setTimeout(() => {
+                reject(new Error(`${method} ${path} timed out after ${timeoutMs} ms`));
+                controller.abort();
+            }, timeoutMs);
         });
 
-        if (!response.ok) {
-            throw new Error(
-                `Backend request failed: HTTP ${response.status}`
-            );
+        const send = async (): Promise<unknown> => {
+            if (url.protocol === 'http:' && ['127.0.0.1', 'localhost', '[::1]'].includes(url.hostname)) {
+                // Avoid the Extension Host fetch/proxy layer for loopback requests.
+                return new Promise((resolve, reject) => {
+                    const req = request(url, { method, headers, signal, agent: false }, res => {
+                        res.on('error', reject);
+                        if (res.statusCode !== 200) {
+                            res.resume();
+                            reject(new Error(`${path} returned HTTP ${res.statusCode}`));
+                            return;
+                        }
+                        let text = '';
+                        res.setEncoding('utf8');
+                        res.on('data', chunk => { text += chunk; });
+                        res.on('end', () => {
+                            try {
+                                resolve(JSON.parse(text));
+                            } catch (error) {
+                                reject(error);
+                            }
+                        });
+                    });
+                    req.on('error', reject);
+                    req.end(payload);
+                });
+            }
+            const response = await fetch(url, { method, headers, body: payload, signal });
+            if (!response.ok) {
+                throw new Error(`${path} returned HTTP ${response.status}`);
+            }
+            return response.json();
+        };
+        try {
+            return await Promise.race([send(), deadline]);
+        } finally {
+            clearTimeout(timer);
         }
+    }
 
-        const data: unknown = await response.json();
-
-        return HealthResponseSchema.parse(data);
+    public async checkHealth(): Promise<HealthResponse> {
+        return HealthResponseSchema.parse(await this.requestJson('/api/health'));
     }
 
     public async predictComplexity(
         features: CodeFeatures,
         versionId?: number
     ): Promise<PredictionResponse> {
-        const { baseUrl, timeoutMs } = this.getRequestConfiguration();
         const body = {
             features: featuresSchema.parse(features),
             ml_model: versionId === undefined
@@ -127,17 +160,8 @@ export class ApiClient {
                 : { version_id: z.number().int().parse(versionId) }
         };
 
-        const response = await fetch(`${baseUrl}/api/predictions`, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
-            body: JSON.stringify(body),
-            signal: AbortSignal.timeout(timeoutMs)
-        });
-
-        if (!response.ok) {
-            throw new Error(`Prediction failed: HTTP ${response.status}`);
-        }
-
-        return predictionSchema.parse(await response.json());
+        return predictionSchema.parse(
+            await this.requestJson('/api/predictions', JSON.stringify(body))
+        );
     }
 }

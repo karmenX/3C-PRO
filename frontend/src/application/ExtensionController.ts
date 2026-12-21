@@ -7,13 +7,16 @@ import { ConfigurationManager } from '../infrastructure/ConfigurationManager';
 import { ApiClient } from '../infrastructure/ApiClient';
 import { NotificationManager } from '../presentation/NotificationManager';
 import { ExtensionLogger } from '../infrastructure/ExtensionLogger';
-import type { CodeFeatures } from '../analysis/FeatureExtractor';
 import { CParser } from '../analysis/CParser';
 import { EditorAdapter } from '../infrastructure/EditorAdapter';
 
 export class ExtensionController {
 
-    private analysisId = 0;
+    private readonly timers = new Map<vscode.TextDocument, ReturnType<typeof setTimeout>>();
+    private readonly running = new Map<vscode.TextDocument, {
+        version: number;
+        task: Promise<void>;
+    }>();
 
     constructor(
         private readonly apiClient: ApiClient,
@@ -46,30 +49,33 @@ export class ExtensionController {
         );
 
         const settings = new ConfigurationManager();
-        let timer: ReturnType<typeof setTimeout> | undefined;
         const schedule = (): void => {
-            this.analysisId++;
-            clearTimeout(timer);
             const document = this.editorAdapter.getActiveDocument();
             if (!document || !this.editorAdapter.isCDocument(document)) {
                 return;
             }
             const config = settings.getConfiguration(document.uri);
-            if (!config.enabled || !config.autoAnalysis) {
+            this.cancelTimer(document);
+            const version = document.version;
+            if (!config.enabled || !config.autoAnalysis ||
+                this.running.get(document)?.version === version) {
                 return;
             }
-            const version = document.version;
-            timer = setTimeout(async () => {
-                try {
-                    await this.cParser.initialize();
-                    if (!document.isClosed && document.version === version &&
-                        this.editorAdapter.getActiveDocument() === document) {
-                        await this.logFunctions(document);
-                    }
-                } catch (error) {
-                    this.logger.error(String(error));
+            const timer = setTimeout(() => {
+                this.timers.delete(document);
+                if (!document.isClosed && document.version === version) {
+                    void this.analyze(document).catch(error => this.logger.error(String(error)));
                 }
             }, config.debounceDelay);
+            this.timers.set(document, timer);
+        };
+
+        const reset = (): void => {
+            for (const timer of this.timers.values()) {
+                clearTimeout(timer);
+            }
+            this.timers.clear();
+            this.running.clear();
         };
 
         context.subscriptions.push(
@@ -80,58 +86,78 @@ export class ExtensionController {
                     schedule();
                 }
             }),
-            settings.onDidChangeConfiguration(schedule),
-            new vscode.Disposable(() => {
-                this.analysisId++;
-                clearTimeout(timer);
-            })
+            this.editorAdapter.onDidCloseDocument(document => {
+                this.cancelTimer(document);
+                this.running.delete(document);
+            }),
+            settings.onDidChangeConfiguration(() => {
+                reset();
+                schedule();
+            }),
+            new vscode.Disposable(reset)
         );
         schedule();
     }
 
-    // Same deterministic weights as feature/backend's MockComplexityPredictor.
-    private mockScore(f: CodeFeatures): number {
-        const value = 1 + f.LOC * 0.04 + f.nesting_level * 0.55
-            + f.if * 0.18 + f.else * 0.08 + f.for * 0.35 + f.while * 0.35
-            + f.switch * 0.25 + f.and_or * 0.22 + f.ternary * 0.20
-            + f.break * 0.18 + f.pointer * 0.35 + f.recursive * 0.85
-            + f.no_of_parameters * 0.10;
-        return Math.max(1, Math.min(10, Math.round(value)));
+    private cancelTimer(document: vscode.TextDocument): void {
+        clearTimeout(this.timers.get(document));
+        this.timers.delete(document);
     }
 
-    private async logFunctions(document: vscode.TextDocument): Promise<void> {
-        const id = ++this.analysisId;
+    // Focus changes do not invalidate a document. Edits and closure do.
+    private analyze(document: vscode.TextDocument): Promise<void> {
+        this.cancelTimer(document);
         const version = document.version;
-        const current = () => id === this.analysisId && !document.isClosed &&
-            document.version === version && this.editorAdapter.getActiveDocument() === document;
+        const existing = this.running.get(document);
+        if (existing?.version === version) {
+            return existing.task;
+        }
+
+        const current = (): boolean => !document.isClosed && document.version === version &&
+            this.running.get(document)?.task === task;
+        const task: Promise<void> = this.cParser.initialize().then(async () => {
+            if (current()) {
+                await this.logFunctions(document, current);
+            }
+        }).finally(() => {
+            if (this.running.get(document)?.task === task) {
+                this.running.delete(document);
+            }
+        });
+        this.running.set(document, { version, task });
+        return task;
+    }
+
+    private async logFunctions(
+        document: vscode.TextDocument,
+        current: () => boolean
+    ): Promise<void> {
+        const version = document.version;
         const functions = this.cParser.findFunctions(
             this.editorAdapter.getSourceCode(document)
         );
         this.logger.info(`Detected functions: ${functions.length}`);
         const results = [];
-        let offline = false;
+        this.codeLensProvider.clearResults(document.uri);
         for (const fn of functions) {
             if (!current()) {
                 return;
             }
-            let score = this.mockScore(fn.features);
-            let model = 'LOCAL MOCK';
-            if (!offline) {
-                try {
-                    const prediction = await this.apiClient.predictComplexity(fn.features);
-                    score = prediction.score;
-                    model = prediction.active_model;
-                } catch (error) {
-                    if (!current()) {
-                        return;
-                    }
-                    offline = true;
-                    this.logger.warning(`Prediction unavailable (${String(error)}). Using local mock scores.`);
+            this.logger.info(`Requesting score for ${fn.functionName} (POST /api/predictions)`);
+            let prediction;
+            try {
+                prediction = await this.apiClient.predictComplexity(fn.features);
+            } catch (error) {
+                if (current()) {
+                    this.logger.warning(`Prediction failed for ${fn.functionName}: ${String(error)}`);
+                    vscode.window.setStatusBarMessage('3C-PRO: Prediction unavailable. See Output.', 5000);
                 }
+                return;
             }
             if (!current()) {
                 return;
             }
+            const { score, active_model: model } = prediction;
             results.push({
                 functionId: `${fn.startLine}:${fn.functionName}`,
                 functionName: fn.functionName,
@@ -144,12 +170,10 @@ export class ExtensionController {
                 `${fn.functionName} (lines ${fn.startLine + 1}-${fn.endLine + 1})` +
                 ` — Complexity: ${score}/10 [${model}]`
             );
-        }
-        if (current()) {
             this.codeLensProvider.updateResults({
                 documentUri: document.uri.toString(),
                 documentVersion: version,
-                functions: results
+                functions: results.slice()
             });
         }
     }
@@ -233,7 +257,11 @@ export class ExtensionController {
                     `Named children: ${tree.rootNode.namedChildCount}`
                 );
 
-                await this.logFunctions(document);
+                const version = document.version;
+                await this.analyze(document);
+                if (document.isClosed || document.version !== version) {
+                    return;
+                }
                 this.logger.show();
 
                 if (tree.rootNode.hasError) {
